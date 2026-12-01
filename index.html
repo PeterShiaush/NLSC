@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>德光中學與周邊景點導覽地圖</title>
+
+  <!-- 載入 Leaflet 最新穩定版 CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <style>
+    /* 全局與響應式重置 */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background-color: #f3f4f6;
+      overflow: hidden;
+    }
+
+    /* 全螢幕地圖容器 */
+    #map {
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* 左上角資訊標題卡片 */
+    .info-panel {
+      position: absolute;
+      top: 16px;
+      left: 56px; /* 避開 Leaflet 預設左上角縮放按鈕 */
+      z-index: 1000;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      padding: 14px 18px;
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+      max-width: 340px;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+    }
+
+    .info-panel h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #111827;
+      margin-bottom: 4px;
+      line-height: 1.3;
+    }
+
+    .info-panel p {
+      font-size: 0.85rem;
+      color: #4b5563;
+      line-height: 1.45;
+    }
+
+    /* 右上角分類篩選與圖例面板 */
+    .filter-panel {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      z-index: 1000;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      padding: 12px 14px;
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      max-width: 260px;
+    }
+
+    .filter-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #374151;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .filter-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .filter-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      border-radius: 999px;
+      border: 1px solid #d1d5db;
+      background-color: #ffffff;
+      color: #374151;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .filter-btn:hover {
+      background-color: #f9fafb;
+    }
+
+    .filter-btn.active {
+      background-color: #1f2937;
+      color: #ffffff;
+      border-color: #1f2937;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    /* 自訂圓形彩色地標圖示 */
+    .custom-marker-pin {
+      width: 26px;
+      height: 26px;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+    }
+
+    .custom-marker-pin::after {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ffffff;
+    }
+
+    /* 彈窗 Popup 樣式美化 */
+    .leaflet-popup-content-wrapper {
+      border-radius: 12px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+      padding: 2px;
+    }
+
+    .leaflet-popup-content {
+      margin: 12px 14px;
+      min-width: 190px;
+      max-width: 260px;
+    }
+
+    .popup-badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #ffffff;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+
+    .popup-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #111827;
+      margin-bottom: 6px;
+    }
+
+    .popup-desc {
+      font-size: 0.86rem;
+      color: #4b5563;
+      line-height: 1.5;
+      margin-bottom: 8px;
+    }
+
+    .popup-coords {
+      font-size: 0.72rem;
+      color: #9ca3af;
+      border-top: 1px solid #f3f4f6;
+      padding-top: 5px;
+    }
+
+    /* 手機螢幕響應式調整 */
+    @media (max-width: 640px) {
+      .info-panel {
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        max-width: none;
+        padding: 10px 14px;
+      }
+
+      .info-panel h1 {
+        font-size: 1rem;
+      }
+
+      .info-panel p {
+        font-size: 0.78rem;
+      }
+
+      /* 手機版將篩選面板移至底部，避免遮擋地圖與上方標題 */
+      .filter-panel {
+        top: auto;
+        bottom: 24px;
+        left: 10px;
+        right: 10px;
+        max-width: none;
+        padding: 10px 12px;
+      }
+
+      /* 將 Leaflet 縮放控制項往下移，避開上方標題卡 */
+      .leaflet-top.leaflet-left {
+        top: 86px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 資訊標題欄 -->
+  <div class="info-panel">
+    <h1>德光中學與周邊景點導覽地圖</h1>
+    <p>以臺南市私立德光高級中學為起點，探索東區周邊的公園、藝文中心、經典夜市與市定古蹟。</p>
+  </div>
+
+  <!-- 分類篩選與圖例面板 -->
+  <div class="filter-panel" id="filterPanel">
+    <div class="filter-title">
+      <span>分類篩選與圖例</span>
+      <span id="countBadge" style="color: #6b7280; font-weight: 500;"></span>
+    </div>
+    <div class="filter-buttons" id="filterButtons"></div>
+  </div>
+
+  <!-- 地圖顯示區 -->
+  <div id="map"></div>
+
+  <!-- 載入 Leaflet 最新穩定版 JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <script>
+    /**
+     * 1. 內嵌 CSV 地標資料（德光中學與周邊景點）
+     */
+    const landmarksData = [
+      {
+        name: "臺南市私立德光高級中學",
+        category: "學校",
+        lat: 22.9797,
+        lng: 120.2220,
+        description: "位於臺南市東區德光街106號，創辦於1963年，校訓為「敬天愛人」"
+      },
+      {
+        name: "巴克禮紀念公園",
+        category: "公園",
+        lat: 22.9720,
+        lng: 120.2226,
+        description: "位於臺南文化中心對面，為紀念巴克禮博士而建，擁有豐富自然生態與落羽松景觀"
+      },
+      {
+        name: "臺南文化中心",
+        category: "藝文",
+        lat: 22.9742,
+        lng: 120.2217,
+        description: "位於中華東路三段，臺南市重要藝文展演場館，常舉辦音樂會、戲劇與展覽活動"
+      },
+      {
+        name: "大東夜市",
+        category: "美食",
+        lat: 22.9825,
+        lng: 120.2190,
+        description: "位於東區林森路一段，臺南極具代表性的經典夜市，匯集眾多在地特色小吃"
+      },
+      {
+        name: "原臺南縣知事官邸",
+        category: "古蹟",
+        lat: 22.9926,
+        lng: 120.2134,
+        description: "建於1900年的市定古蹟，老台南人口中的「時鐘樓」，融合洋風拱廊與歷史氛圍"
+      }
+    ];
+
+    /**
+     * 2. 台灣經緯度防呆檢查與自動修正函式
+     * 確保緯度約在 21~26 之間、經度約在 118~123 之間，若誤植反則自動對調
+     */
+    function normalizeTaiwanCoords(lat, lng) {
+      const numLat = parseFloat(lat);
+      const numLng = parseFloat(lng);
+      if (isNaN(numLat) || isNaN(numLng)) return null;
+
+      if (numLat >= 118 && numLat <= 123 && numLng >= 21 && numLng <= 26) {
+        return [numLng, numLat];
+      }
+      return [numLat, numLng];
+    }
+
+    /**
+     * 3. 分類顏色自動配對
+     */
+    const palette = ["#2563eb", "#16a34a", "#9333ea", "#ea580c", "#dc2626", "#0891b2", "#db2777"];
+    const uniqueCategories = [...new Set(landmarksData.map(item => item.category || "未分類"))];
+    const categoryColorMap = {};
+    uniqueCategories.forEach((cat, idx) => {
+      categoryColorMap[cat] = palette[idx % palette.length];
+    });
+
+    /**
+     * 4. 初始化 Leaflet 地圖與台灣國土測繪中心（NLSC）免費公開底圖
+     * （完全免 API Key、繁體中文標示最精準，且不阻擋沙盒預覽與本機開啟）
+     */
+    const map = L.map("map", {
+      center: [22.976, 120.221],
+      zoom: 14,
+      zoomControl: true
+    });
+
+    // 內政部國土測繪中心（NLSC）臺灣通用電子地圖
+    const nlscStreet = L.tileLayer("https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}", {
+      maxZoom: 19,
+      attribution: '底圖來源：&copy; <a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">內政部國土測繪中心 (NLSC)</a>'
+    });
+
+    // 內政部國土測繪中心（NLSC）正射影像圖（航拍衛星圖）
+    const nlscPhoto = L.tileLayer("https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/{z}/{y}/{x}", {
+      maxZoom: 19,
+      attribution: '影像來源：&copy; <a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">內政部國土測繪中心 (NLSC)</a>'
+    });
+
+    // 預設載入臺灣通用電子地圖
+    nlscStreet.addTo(map);
+
+    // 在右下角加入「街道圖 / 航拍圖」切換開關，增加課堂互動性
+    L.control.layers(
+      {
+        "臺灣通用電子地圖": nlscStreet,
+        "正射航拍衛星圖": nlscPhoto
+      },
+      null,
+      { position: "bottomright" }
+    ).addTo(map);
+
+    /**
+     * 5. 建立自訂彩色標記圖示
+     */
+    function createColoredIcon(color) {
+      return L.divIcon({
+        className: "custom-div-icon",
+        html: `<div class="custom-marker-pin" style="background-color: ${color};"></div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 26],
+        popupAnchor: [0, -26]
+      });
+    }
+
+    /**
+     * 6. 渲染地標與處理分類篩選
+     */
+    const markerLayerGroup = L.layerGroup().addTo(map);
+
+    function renderMarkers(filterCategory = "ALL") {
+      markerLayerGroup.clearLayers();
+      const bounds = [];
+      let visibleCount = 0;
+
+      landmarksData.forEach(item => {
+        const category = item.category || "未分類";
+        if (filterCategory !== "ALL" && category !== filterCategory) {
+          return;
+        }
+
+        const coords = normalizeTaiwanCoords(item.lat, item.lng);
+        if (!coords) return;
+
+        const color = categoryColorMap[category] || "#2563eb";
+        const marker = L.marker(coords, {
+          icon: createColoredIcon(color),
+          title: item.name
+        });
+
+        const popupHtml = `
+          <div>
+            <span class="popup-badge" style="background-color: ${color};">${escapeHtml(category)}</span>
+            <div class="popup-title">${escapeHtml(item.name)}</div>
+            <div class="popup-desc">${escapeHtml(item.description || "")}</div>
+            <div class="popup-coords">座標：${coords[0].toFixed(4)}, ${coords[1].toFixed(4)}</div>
+          </div>
+        `;
+
+        marker.bindPopup(popupHtml);
+        marker.addTo(markerLayerGroup);
+        bounds.push(coords);
+        visibleCount++;
+      });
+
+      document.getElementById("countBadge").textContent = `共 ${visibleCount} 筆`;
+
+      if (bounds.length > 0) {
+        map.fitBounds(bounds, {
+          padding: [60, 60],
+          maxZoom: 16
+        });
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    /**
+     * 7. 動態生成分類篩選按鈕
+     */
+    function buildFilterButtons() {
+      const container = document.getElementById("filterButtons");
+      container.innerHTML = "";
+
+      const allBtn = document.createElement("button");
+      allBtn.className = "filter-btn active";
+      allBtn.textContent = "全部顯示";
+      allBtn.onclick = () => selectFilter("ALL", allBtn);
+      container.appendChild(allBtn);
+
+      uniqueCategories.forEach(cat => {
+        const btn = document.createElement("button");
+        btn.className = "filter-btn";
+        const color = categoryColorMap[cat];
+        btn.innerHTML = `<span class="legend-dot" style="background-color: ${color};"></span>${escapeHtml(cat)}`;
+        btn.onclick = () => selectFilter(cat, btn);
+        container.appendChild(btn);
+      });
+    }
+
+    function selectFilter(category, clickedBtn) {
+      document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+      clickedBtn.classList.add("active");
+      renderMarkers(category);
+    }
+
+    // 啟動初始化
+    buildFilterButtons();
+    renderMarkers("ALL");
+  </script>
+</body>
+</html>
